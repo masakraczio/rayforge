@@ -1,0 +1,30 @@
+api_version: 1
+device:
+  name: VEVOR 3018 Pro
+  vendor: VEVOR
+  model: 3018 Pro
+  description: GRBL 1.1 USB laser profile for the 300 x 180 mm CNC router
+  notes: |
+    Select the USB serial port for the controller. Check that GRBL laser
+    mode is enabled ($32=1) and set the laser head's maximum power scale
+    to the controller's $30 value. Set the work origin on the stock and
+    adjust focus for the installed laser module.
+machine:
+  driver: GrblSerialDriver
+  driver_args:
+    baudrate: '115200'
+  axis_extents:
+  - 300.0
+  - 180.0
+  origin: bottom_left
+  gcode_precision: 3
+  has_z: true
+  home_on_start: false
+  single_axis_homing_enabled: false
+  max_travel_speed: 1000
+  max_cut_speed: 1000
+  heads:
+  - name: Diode laser
+    max_power: 1000
+    frame_power_percent: 0.0
+    focus_power_percent: 0.0

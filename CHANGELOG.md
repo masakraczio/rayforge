@@ -5,6 +5,12 @@ All notable changes to Rayforge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.14.1-vevor.1
+
+### Added
+
+- Machine: VEVOR 3018 Pro profile for GRBL 1.1 USB laser operation.
+
 ## 1.14.0
 
 ### Added
