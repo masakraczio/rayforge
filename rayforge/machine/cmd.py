@@ -651,6 +651,10 @@ class MachineCmd:
                     _("GRBL firmware does not report single-axis homing "
                       "($HX/$HY).")
                 )
+            has_xy_cycle = any(
+                line.startswith("[VER:1.1h.20190825-xy.1:")
+                for line in response
+            )
             if machine.device_state.status == DeviceStatus.IDLE:
                 response = await driver.execute_interactive_command("M5")
                 if "ok" not in response:
@@ -660,7 +664,10 @@ class MachineCmd:
                 DeviceStatus.ALARM,
             ):
                 raise RuntimeError(_("Machine is no longer ready to home."))
-            await driver.home(Axis.X | Axis.Y)
+            if has_xy_cycle and driver.dialect.home_all == "$H":
+                await driver.home(park_after_homing=False)
+            else:
+                await driver.home(Axis.X | Axis.Y)
 
         def finish(task: Task):
             if task.get_status() == "failed":

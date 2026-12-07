@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
@@ -14,6 +15,7 @@ from raygeo.ops import Ops
 from raygeo.ops.axis import Axis
 
 from rayforge.core.doc import Doc
+from rayforge.machine.cmd import MachineCmd
 from rayforge.machine.driver import get_driver_cls
 from rayforge.machine.driver.driver import (
     DeviceStatus,
@@ -340,6 +342,37 @@ class TestDeviceOperations:
         commands = b"".join(mock.sent()).replace(b"?", b"").splitlines()
         homing = [cmd for cmd in commands if cmd.startswith(b"$H")]
         assert homing == [b"$HX", b"$HY"], commands
+        assert not any(cmd.startswith(b"G53") for cmd in commands)
+
+    async def test_home_xy_uses_vevor_firmware_cycle(
+        self, connected_driver, mocker
+    ):
+        drv, mock, _emulator, _recorder = connected_driver
+        drv._machine.set_park_position_after_homing((10.0, 10.0))
+        execute = drv.execute_interactive_command
+
+        async def execute_with_vevor_info(command):
+            if command == "$I":
+                return ["[VER:1.1h.20190825-xy.1:]", "[OPT:VHS,15,128]", "ok"]
+            return await execute(command)
+
+        mocker.patch.object(
+            drv, "execute_interactive_command", execute_with_vevor_info
+        )
+        editor = mocker.Mock()
+        editor.task_manager.get_task.return_value = None
+        machine = SimpleNamespace(
+            id="vevor",
+            driver=drv,
+            device_state=drv.state,
+            is_connected=lambda: True,
+        )
+        MachineCmd(editor).home_xy(machine, mocker.Mock())
+        run = editor.task_manager.add_coroutine.call_args.args[0]
+        await run(None)
+
+        commands = sent_text(mock).replace(b"?", b"").splitlines()
+        assert [cmd for cmd in commands if cmd.startswith(b"$H")] == [b"$H"]
         assert not any(cmd.startswith(b"G53") for cmd in commands)
 
     async def test_set_power(self, connected_driver):

@@ -400,14 +400,16 @@ class GrblSerialSimpleDriver(Driver):
         """GRBL supports homing for all axes."""
         return True
 
-    async def home(self, axes: Axis | None = None) -> None:
+    async def home(
+        self, axes: Axis | None = None, *, park_after_homing: bool = True
+    ) -> None:
         session = self._require_session()
         names = None
         if axes is not None:
             names = [axis.name for axis in axes]
         await session.home(names, self._machine.active_wcs)
         park = self._machine.park_position_after_homing
-        if axes is None and park is not None:
+        if axes is None and park_after_homing and park is not None:
             template = self.dialect.move_to_park
             if template:
                 await session.execute_command(
