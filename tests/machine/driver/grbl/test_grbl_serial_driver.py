@@ -226,6 +226,21 @@ class TestRegistry:
         assert drv.state.error is None
         assert drv._session is not None
 
+    @pytest.mark.parametrize("profile_id", [None, "vevor-3018-pro"])
+    def test_setup_home_timeout_for_vevor(
+        self, context_initializer, machine, mocker, profile_id
+    ):
+        session_cls = mocker.patch(
+            "rayforge.machine.driver.grbl.grbl_serial.GrblSession"
+        )
+        machine.source_profile_id = profile_id
+        driver = GrblSerialDriver(context_initializer, machine)
+        driver.setup(port="/dev/ttyUSB0", baudrate=115200)
+
+        config = session_cls.call_args.kwargs["config"]
+        expected = 120 if profile_id else None
+        assert config.get("command_timeout") == expected
+
     @pytest.mark.asyncio
     async def test_commands_without_session_raise(
         self, context_initializer, machine

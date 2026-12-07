@@ -263,6 +263,8 @@ class GrblSerialDriver(Driver):
         cached_rx_buffer_size = self.config.get("rx_buffer_size")
         if cached_rx_buffer_size is not None:
             config["cached_rx_buffer_size"] = int(cached_rx_buffer_size)
+        if self._machine.source_profile_id == "vevor-3018-pro":
+            config["command_timeout"] = 120
 
         self._session = GrblSession(
             config=config,

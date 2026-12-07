@@ -5,6 +5,13 @@ All notable changes to Rayforge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.14.1-vevor.3
+
+### Fixed
+
+- Machine: allow the VEVOR 3018 Pro longer to acknowledge GRBL commands
+  so a full-travel X homing cycle can finish before Y starts.
+
 ## 1.14.1-vevor.2
 
 ### Added
