@@ -314,6 +314,19 @@ class TestDeviceOperations:
         await drv.home([Axis.X])
         assert b"G53" not in sent_text(mock)
 
+    async def test_home_xy_only(self, connected_driver):
+        drv, mock, _emulator, _recorder = connected_driver
+        drv._machine.set_park_position_after_homing((10.0, 10.0))
+        mock.clear_sent()
+
+        assert "ok" in await drv.execute_interactive_command("M5")
+        await drv.home(Axis.X | Axis.Y)
+
+        commands = b"".join(mock.sent()).replace(b"?", b"").splitlines()
+        homing = [cmd for cmd in commands if cmd.startswith(b"$H")]
+        assert homing == [b"$HX", b"$HY"], commands
+        assert not any(cmd.startswith(b"G53") for cmd in commands)
+
     async def test_set_power(self, connected_driver):
         drv, mock, _emulator, _recorder = connected_driver
 

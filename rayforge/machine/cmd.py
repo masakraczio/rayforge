@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from blinker import Signal
+from raydriver.grbl.parser import parse_opt_flags
 from raygeo.ops import Ops
 from raygeo.ops.axis import Axis
 from raygeo.ops.types import CommandType
@@ -19,7 +20,8 @@ from ..pipeline.artifact.handle import BaseArtifactHandle
 from ..pipeline.encoder.base import EncodedOutput
 from ..pipeline.encoder.context import GcodeContext, JobInfo
 from ..shared.util.template import TemplateFormatter
-from .driver.driver import FrameCorner
+from .driver.driver import DeviceStatus, FrameCorner
+from .driver.grbl import GrblSerialDriver, GrblSerialSimpleDriver
 from .job_monitor import JobMonitor
 from .job_status import JobKind, JobOutcome
 from .kinematic_mapping import KinematicMapping
@@ -617,6 +619,66 @@ class MachineCmd:
     def home(self, machine: Machine, axis: Axis | None = None):
         """Adds a task to home a specific axis."""
         self._editor.task_manager.add_coroutine(lambda ctx: machine.home(axis))
+
+    @staticmethod
+    def supports_home_xy(machine: Machine) -> bool:
+        return isinstance(
+            machine.driver, (GrblSerialDriver, GrblSerialSimpleDriver)
+        )
+
+    def can_home_xy(self, machine: Machine) -> bool:
+        return (
+            self.supports_home_xy(machine)
+            and machine.is_connected()
+            and machine.device_state.status
+            in (DeviceStatus.IDLE, DeviceStatus.ALARM)
+            and self._editor.task_manager.get_task((machine.id, "home-xy"))
+            is None
+        )
+
+    def home_xy(self, machine: Machine, when_done: Callable[[], None]):
+        driver = machine.driver
+        if not isinstance(driver, (GrblSerialDriver, GrblSerialSimpleDriver)):
+            return
+        if not self.can_home_xy(machine):
+            return
+
+        async def home_axes(_ctx):
+            response = await driver.execute_interactive_command("$I")
+            flags = (parse_opt_flags(line) or "" for line in response)
+            if not any("H" in options for options in flags):
+                raise RuntimeError(
+                    _("GRBL firmware does not report single-axis homing "
+                      "($HX/$HY).")
+                )
+            if machine.device_state.status == DeviceStatus.IDLE:
+                response = await driver.execute_interactive_command("M5")
+                if "ok" not in response:
+                    raise RuntimeError(_("GRBL did not confirm laser off."))
+            if machine.driver is not driver or machine.device_state.status not in (
+                DeviceStatus.IDLE,
+                DeviceStatus.ALARM,
+            ):
+                raise RuntimeError(_("Machine is no longer ready to home."))
+            await driver.home(Axis.X | Axis.Y)
+
+        def finish(task: Task):
+            if task.get_status() == "failed":
+                try:
+                    task.result()
+                except Exception as error:
+                    self._editor.notification_requested.send(
+                        self._editor,
+                        message=_("XY homing failed: {error}").format(
+                            error=error
+                        ),
+                        persistent=True,
+                    )
+            when_done()
+
+        self._editor.task_manager.add_coroutine(
+            home_axes, key=(machine.id, "home-xy"), when_done=finish
+        )
 
     def move_to(
         self,

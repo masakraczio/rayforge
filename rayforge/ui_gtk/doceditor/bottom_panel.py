@@ -395,6 +395,17 @@ class BottomPanel(Gtk.Box):
         self.move_to_btn.set_tooltip_text(_("Move to Coordinates"))
         position_button_box.append(self.move_to_btn)
 
+        self.home_xy_row = Adw.ActionRow(title=_("Machine Homing"))
+        self.home_xy_row.set_visible(False)
+        self.home_xy_btn = Gtk.Button(label=_("Home XY"))
+        self.home_xy_btn.set_valign(Gtk.Align.CENTER)
+        self.home_xy_btn.set_tooltip_text(
+            _("Home X and Y using the limit switches")
+        )
+        self.home_xy_btn.connect("clicked", self._on_home_xy_clicked)
+        self.home_xy_row.add_suffix(self.home_xy_btn)
+        self.wcs_group.add(self.home_xy_row)
+
         self.zero_row = Adw.ActionRow(title=_("Zero Axes"))
         self.wcs_group.add(self.zero_row)
 
@@ -535,9 +546,16 @@ class BottomPanel(Gtk.Box):
         self.console.set_machine(machine)
 
         if self.machine:
+            if not hasattr(self, "home_xy_row"):
+                self._setup_wcs_controls()
+                self._controls_widget.set_children(
+                    self.wcs_group, self._jog_laser_box
+                )
             self._connect_machine_signals()
             self._sync_jog_speed()
             self._update_wcs_ui()
+        elif hasattr(self, "home_xy_row"):
+            self._update_home_xy()
 
         if self.machine and self.machine_cmd:
             self.jog_widget.set_machine(self.machine, self.machine_cmd)
@@ -618,6 +636,22 @@ class BottomPanel(Gtk.Box):
     def _on_click_to_move_toggled(self, button):
         self.toggle_move_to_mode()
 
+    def _on_home_xy_clicked(self, button):
+        if self.machine and self.machine_cmd:
+            self.machine_cmd.home_xy(self.machine, self._update_home_xy)
+            self._update_home_xy()
+
+    def _update_home_xy(self):
+        available = bool(
+            self.machine
+            and self.machine_cmd
+            and self.machine_cmd.supports_home_xy(self.machine)
+        )
+        self.home_xy_row.set_visible(available)
+        self.home_xy_btn.set_sensitive(
+            available and self.machine_cmd.can_home_xy(self.machine)
+        )
+
     def _on_edit_offsets_clicked(self, button):
         if not self.machine:
             return
@@ -696,6 +730,7 @@ class BottomPanel(Gtk.Box):
         button.handler_unblock(self._pointer_alignment_handler_id)
 
     def _update_wcs_ui(self):
+        self._update_home_xy()
         if not self.machine:
             return
 
